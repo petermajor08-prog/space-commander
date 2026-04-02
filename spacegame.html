@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Space Commander</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace}
+canvas{display:block}
+#overlay{position:fixed;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,10,.87);z-index:10}
+#overlay.hidden{display:none}
+.mbox{background:#04041a;border:2px solid #0af;border-radius:4px;padding:36px 52px;text-align:center;color:#0af;min-width:380px;max-width:620px}
+.mbox h1{font-size:2.4rem;color:#fff;margin-bottom:.25em;text-shadow:0 0 24px #0af,0 0 8px #0af}
+.mbox h2{font-size:1.5rem;color:#0af;margin-bottom:.8em}
+.mbox p{color:#667;margin-bottom:1.6em;font-size:.85rem}
+.btn{display:block;width:100%;padding:11px 18px;margin:9px 0;background:transparent;border:2px solid #0af;color:#0af;font-family:'Courier New',monospace;font-size:.95rem;cursor:pointer;transition:background .12s,color .12s;letter-spacing:.05em}
+.btn:hover:not(:disabled){background:#0af;color:#000}
+.btn:disabled{opacity:.3;cursor:default}
+.btn-r{border-color:#f44;color:#f44}.btn-r:hover:not(:disabled){background:#f44;color:#000}
+.btn-g{border-color:#4f4;color:#4f4}.btn-g:hover:not(:disabled){background:#4f4;color:#000}
+.btn-y{border-color:#ff0;color:#ff0}.btn-y:hover:not(:disabled){background:#ff0;color:#000}
+#planetMenu{display:none}.planet-title{color:#ff0;font-size:1.3rem;margin-bottom:1em;letter-spacing:.1em}
+#upgradeShop{display:none;max-width:640px}
+.ugrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;text-align:left}
+.uitem{border:1px solid #1a2a3a;padding:10px 12px;background:#02020e}
+.uitem h4{color:#ff0;margin-bottom:4px;font-size:.9rem}
+.uitem .udesc{color:#556;font-size:.78rem;margin-bottom:6px}
+.uitem .ucost{color:#4f4;font-size:.82rem}
+.ubtn{margin-top:8px;padding:5px 10px;font-size:.8rem;font-family:'Courier New',monospace;cursor:pointer;background:transparent;border:1px solid #0af;color:#0af;transition:background .12s}
+.ubtn:hover:not(:disabled){background:#0af;color:#000}
+.ubtn:disabled{opacity:.3;cursor:default}
+#gameOverScreen{display:none}#gameOverScreen h1{color:#f44}
+#victoryScreen{display:none}#victoryScreen h1{color:#ff0}
+#miningOverlay{display:none;position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:rgba(0,0,24,.92);border:2px solid #0af;padding:18px 40px;color:#0af;font-family:'Courier New',monospace;z-index:15;text-align:center;min-width:340px}
+#miningBarWrap{background:#111;width:300px;height:14px;margin:10px auto;border:1px solid #0af;border-radius:2px}
+#miningBar{background:#0af;width:0%;height:100%;border-radius:2px;transition:none}
+#miningStatus{font-size:.82rem;color:#667;margin-top:4px}
+#stopMine{margin-top:10px;padding:5px 18px;background:transparent;border:1px solid #f44;color:#f44;font-family:'Courier New',monospace;cursor:pointer;font-size:.85rem}
+#stopMine:hover{background:#f44;color:#000}
+#notif{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(255,120,0,.92);color:#fff;padding:9px 24px;border-radius:3px;font-family:'Courier New',monospace;font-size:.95rem;pointer-events:none;z-index:20;transition:opacity .4s}
+#notif.hidden{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="overlay">
+  <!-- MAIN MENU -->
+  <div id="mainMenu" class="mbox">
+    <h1>SPACE COMMANDER</h1>
+    <p>Mine. Conquer. Upgrade. Survive.</p>
+    <button class="btn btn-g" id="btnNew">NEW GAME</button>
+    <button class="btn" id="btnCont" disabled>CONTINUE</button>
+    <p style="margin-top:1.2em;color:#445;font-size:.75rem">WASD: Fly &nbsp;|&nbsp; Click: Shoot &nbsp;|&nbsp; E: Interact &nbsp;|&nbsp; ESC: Pause</p>
+  </div>
+
+  <!-- PAUSE -->
+  <div id="pauseMenu" class="mbox" style="display:none">
+    <h2>— PAUSED —</h2>
+    <button class="btn" id="btnResume">RESUME</button>
+    <button class="btn btn-g" id="btnSave">SAVE GAME</button>
+    <button class="btn btn-r" id="btnQuit">QUIT TO MENU</button>
+  </div>
+
+  <!-- PLANET MENU -->
+  <div id="planetMenu" class="mbox" style="display:none">
+    <div class="planet-title" id="pTitle">PLANET</div>
+    <div id="pOwner" style="color:#888;font-size:.85rem;margin-bottom:1em"></div>
+    <div id="pBtns"></div>
+    <button class="btn" id="btnLeave" style="margin-top:6px">LEAVE</button>
+  </div>
+
+  <!-- UPGRADE SHOP -->
+  <div id="upgradeShop" class="mbox" style="display:none">
+    <h2>UPGRADE SHOP</h2>
+    <div style="color:#4f4;margin-bottom:14px;font-size:1rem">Credits: <strong id="shopCr">0</strong></div>
+    <div class="ugrid" id="ugrid"></div>
+    <button class="btn" id="btnCloseShop">BACK</button>
+  </div>
+
+  <!-- GAME OVER -->
+  <div id="gameOverScreen" class="mbox" style="display:none">
+    <h1>SHIP DESTROYED</h1>
+    <p id="goStats"></p>
+    <button class="btn btn-g" id="btnRestart">PLAY AGAIN</button>
+    <button class="btn" id="btnGoMenu">MAIN MENU</button>
+  </div>
+
+  <!-- VICTORY -->
+  <div id="victoryScreen" class="mbox" style="display:none">
+    <h1>SECTOR CLAIMED!</h1>
+    <p id="vStats"></p>
+    <button class="btn btn-g" id="btnVRestart">PLAY AGAIN</button>
+    <button class="btn" id="btnVMenu">MAIN MENU</button>
+  </div>
+</div>
+
+<!-- Mining overlay (NOT inside #overlay, shown over canvas) -->
+<div id="miningOverlay">
+  <div>MINING IN PROGRESS...</div>
+  <div id="miningBarWrap"><div id="miningBar"></div></div>
+  <div id="miningStatus"></div>
+  <button id="stopMine">STOP MINING</button>
+</div>
+
+<div id="notif" class="hidden"></div>
+
+<script>
+'use strict';
+
+// ─── CONSTANTS ─────────────────────────────────────────────────────────────
+const WW = 6000, WH = 6000;
+const UPGRADE_COSTS = [100,250,500,1000,2000,4000,8000,16000,32000,64000];
+const CARGO_CAPS    = [20,30,45,65,90,125,170,225,295,400];
+const ORE_TYPES = [
+  {key:'iron',    name:'Iron',          color:'#aaa', price:10,  freq:.60},
+  {key:'crystal', name:'Crystal',       color:'#0ff', price:40,  freq:.30},
+  {key:'quantum', name:'Quantum Matter',color:'#c0f', price:150, freq:.10}
+];
+function upgMult(tier){ return 1 + tier * 0.15; }
+
+// ─── AUDIO ─────────────────────────────────────────────────────────────────
+class Audio3 {
+  constructor(){
+    try{ this.ac = new (window.AudioContext||window.webkitAudioContext)(); } catch(e){ this.ac=null; return; }
+    this.mg = this.ac.createGain(); this.mg.gain.value=0.28; this.mg.connect(this.ac.destination);
+    this.engOsc=null; this.engGain=null;
+  }
+  _g(v){ if(!this.ac)return null; const g=this.ac.createGain(); g.gain.value=v; g.connect(this.mg); return g; }
+  resume(){ if(this.ac&&this.ac.state==='suspended') this.ac.resume(); }
+
+  shoot(){
+    if(!this.ac)return;
+    const o=this.ac.createOscillator(), g=this._g(0);
+    o.type='square'; o.frequency.value=900;
+    o.frequency.exponentialRampToValueAtTime(250, this.ac.currentTime+.08);
+    g.gain.setValueAtTime(.35,this.ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,this.ac.currentTime+.12);
+    o.connect(g); o.start(); o.stop(this.ac.currentTime+.12);
+  }
+  explode(){
+    if(!this.ac)return;
+    const buf=this.ac.createBuffer(1,this.ac.sampleRate*.6,this.ac.sampleRate);
+    const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*(1-i/d.length);
+    const s=this.ac.createBufferSource(); s.buffer=buf;
+    const f=this.ac.createBiquadFilter(); f.type='lowpass';
+    f.frequency.setValueAtTime(3000,this.ac.currentTime);
+    f.frequency.exponentialRampToValueAtTime(80,this.ac.currentTime+.6);
+    const g=this._g(0);
+    g.gain.setValueAtTime(.7,this.ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,this.ac.currentTime+.6);
+    s.connect(f); f.connect(g); s.start(); s.stop(this.ac.currentTime+.6);
+  }
+  hit(){
+    if(!this.ac)return;
+    const o=this.ac.createOscillator(), g=this._g(0);
+    o.type='sawtooth'; o.frequency.value=120;
+    g.gain.setValueAtTime(.25,this.ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,this.ac.currentTime+.08);
+    o.connect(g); o.start(); o.stop(this.ac.currentTime+.08);
+  }
+  startEngine(){
+    if(!this.ac||this.engOsc) return;
+    this.engOsc=this.ac.createOscillator();
+    this.engGain=this.ac.createGain(); this.engGain.gain.value=.001;
+    this.engOsc.type='sawtooth'; this.engOsc.frequency.value=75;
+    const f=this.ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value=300;
+    this.engOsc.connect(f); f.connect(this.engGain); this.engGain.connect(this.mg);
+    this.engOsc.start();
+  }
+  setEngine(v){ if(this.engGain) this.engGain.gain.setTargetAtTime(v*.18,this.ac.currentTime,.1); }
+  stopEngine(){ if(this.engOsc){ this.engOsc.stop(); this.engOsc=null; this.engGain=null; } }
+
+  mineTick(){
+    if(!this.ac)return;
+    const o=this.ac.createOscillator(), g=this._g(0);
+    o.type='square'; o.frequency.value=330+Math.random()*80;
+    g.gain.setValueAtTime(.18,this.ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,this.ac.currentTime+.09);
+    o.connect(g); o.start(); o.stop(this.ac.currentTime+.09);
+  }
+  credits(){
+    if(!this.ac)return;
+    [523,659,784,1047].forEach((f,i)=>{
+      const o=this.ac.createOscillator(), g=this._g(0);
+      const t=this.ac.currentTime+i*.09;
+      o.type='square'; o.frequency.value=f;
+      g.gain.setValueAtTime(.22,t); g.gain.exponentialRampToValueAtTime(.001,t+.18);
+      o.connect(g); o.start(t); o.stop(t+.18);
+    });
+  }
+  warning(){
+    if(!this.ac)return;
+    for(let i=0;i<4;i++){
+      const o=this.ac.createOscillator(), g=this._g(0);
+      const t=this.ac.currentTime+i*.22;
+      o.type='square'; o.frequency.value=i%2===0?440:330;
+      g.gain.setValueAtTime(.3,t); g.gain.exponentialRampToValueAtTime(.001,t+.2);
+      o.connect(g); o.start(t); o.stop(t+.2);
+    }
+  }
+  ui(){
+    if(!this.ac)return;
+    const o=this.ac.createOscillator(), g=this._g(0);
+    o.type='square'; o.frequency.value=720;
+    g.gain.setValueAtTime(.15,this.ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,this.ac.currentTime+.05);
+    o.connect(g); o.start(); o.stop(this.ac.currentTime+.05);
+  }
+}
+
+// ─── SAVE ──────────────────────────────────────────────────────────────────
+const Save = {
+  KEY:'spaceCommanderSave_v1',
+  write(d){ localStorage.setItem(this.KEY,JSON.stringify(d)); },
+  read(){ const s=localStorage.getItem(this.KEY); return s?JSON.parse(s):null; },
+  exists(){ return !!localStorage.getItem(this.KEY); },
+  del(){ localStorage.removeItem(this.KEY); }
+};
+
+// ─── INPUT ─────────────────────────────────────────────────────────────────
+class Input {
+  constructor(canvas){
+    this.k={}; this.mx=0; this.my=0; this._clicks=[];
+    window.addEventListener('keydown',e=>{ this.k[e.code]=true; if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault(); });
+    window.addEventListener('keyup',e=>{ this.k[e.code]=false; });
+    canvas.addEventListener('mousemove',e=>{ this.mx=e.clientX; this.my=e.clientY; });
+    canvas.addEventListener('click',e=>{ this._clicks.push({x:e.clientX,y:e.clientY}); });
+  }
+  down(c){ return !!this.k[c]; }
+  popClicks(){ const c=this._clicks; this._clicks=[]; return c; }
+}
+
+// ─── CAMERA ────────────────────────────────────────────────────────────────
+class Camera {
+  constructor(){ this.x=WW/2; this.y=WH/2; }
+  follow(tx,ty){ this.x+=(tx-this.x)*.09; this.y+=(ty-this.y)*.09; }
+  ws(wx,wy,cw,ch){ return {x:wx-this.x+cw/2, y:wy-this.y+ch/2}; }
+  sw(sx,sy,cw,ch){ return {x:sx+this.x-cw/2, y:sy+this.y-ch/2}; }
+}
+
+// ─── PARTICLE ──────────────────────────────────────────────────────────────
+class Particle {
+  constructor(x,y,vx,vy,col,life,sz=2.5){ Object.assign(this,{x,y,vx,vy,col,life,maxLife:life,sz}); }
+  update(dt){ this.x+=this.vx*dt; this.y+=this.vy*dt; this.vx*=.97; this.vy*=.97; this.life-=dt; }
+  draw(ctx,cam,cw,ch){
+    const s=cam.ws(this.x,this.y,cw,ch), a=Math.max(0,this.life/this.maxLife);
+    ctx.save(); ctx.globalAlpha=a; ctx.fillStyle=this.col;
+    const sz=this.sz*a; ctx.fillRect(s.x-sz/2,s.y-sz/2,sz,sz); ctx.restore();
+  }
+}
+function boom(parts,x,y,n=14,spd=140,cols=['#f80','#ff0','#f44','#ffa']){
+  for(let i=0;i<n;i++){
+    const a=Math.random()*Math.PI*2, v=30+Math.random()*spd;
+    parts.push(new Particle(x,y,Math.cos(a)*v,Math.sin(a)*v,cols[Math.floor(Math.random()*cols.length)],.7+Math.random()*.7,2.5+Math.random()*3));
+  }
+}
+function exhaust(parts,x,y,angle){
+  const a=angle+Math.PI+(Math.random()-.5)*.5, v=40+Math.random()*60;
+  parts.push(new Particle(x,y,Math.cos(a)*v,Math.sin(a)*v,Math.random()>.5?'#0af':'#06a',.2+Math.random()*.2,2.5));
+}
+function mineDust(parts,x,y){
+  const a=Math.random()*Math.PI*2, v=15+Math.random()*35;
+  const c=ORE_TYPES[Math.floor(Math.random()*3)].color;
+  parts.push(new Particle(x+(Math.random()-.5)*50,y+(Math.random()-.5)*50,Math.cos(a)*v,Math.sin(a)*v,c,.4+Math.random()*.4,1.5));
+}
+
+// ─── PROJECTILE ────────────────────────────────────────────────────────────
+class Projectile {
+  constructor(x,y,vx,vy,dmg,owner,col='#ff0'){ Object.assign(this,{x,y,vx,vy,dmg,owner,col,life:2.2,dead:false,trail:[]}); }
+  update(dt){
+    this.trail.unshift({x:this.x,y:this.y});
+    if(this.trail.length>6) this.trail.pop();
+    this.x+=this.vx*dt; this.y+=this.vy*dt; this.life-=dt;
+    if(this.life<=0||this.x<0||this.x>WW||this.y<0||this.y>WH) this.dead=true;
+  }
+  draw(ctx,cam,cw,ch){
+    this.trail.forEach((p,i)=>{
+      const s=cam.ws(p.x,p.y,cw,ch);
+      ctx.save(); ctx.globalAlpha=(1-i/6)*.35; ctx.fillStyle=this.col;
+      ctx.fillRect(s.x-2,s.y-2,4,4); ctx.restore();
+    });
+    const s=cam.ws(this.x,this.y,cw,ch);
+    ctx.save(); ctx.shadowColor=this.col; ctx.shadowBlur=10; ctx.fillStyle=this.col;
+    ctx.fillRect(s.x-3.5,s.y-3.5,7,7); ctx.restore();
+  }
+}
+
+// ─── ORE PICKUP ────────────────────────────────────────────────────────────
+class OrePick {
+  constructor(x,y,key,amt){ Object.assign(this,{x,y,key,amt,vx:(Math.random()-.5)*25,vy:(Math.random()-.5)*25,life:35,dead:false}); }
+  update(dt){ this.x+=this.vx*dt; this.y+=this.vy*dt; this.vx*=.99; this.vy*=.99; this.life-=dt; if(this.life<=0) this.dead=true; }
+  draw(ctx,cam,cw,ch){
+    const ore=ORE_TYPES.find(o=>o.key===this.key), s=cam.ws(this.x,this.y,cw,ch), r=6+this.amt*.4;
+    ctx.save(); ctx.shadowColor=ore.color; ctx.shadowBlur=12; ctx.fillStyle=ore.color;
+    ctx.beginPath(); ctx.arc(s.x,s.y,r,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font=`bold 9px Courier New`; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.shadowBlur=0; ctx.fillText(this.amt,s.x,s.y); ctx.restore();
+  }
+}
+
+// ─── SHIP BASE ─────────────────────────────────────────────────────────────
+class Ship {
+  constructor(x,y,hp,spd,dmg,col){
+    Object.assign(this,{x,y,vx:0,vy:0,angle:0,maxHp:hp,hp,maxShield:0,shield:0,shieldRegen:0,spd,thrust:300,rotSpd:2.6,dmg,col,fr:2,_fcd:0,dead:false,sz:13,flash:0});
+  }
+  hit(amt){
+    const abs=Math.min(this.shield,amt); this.shield-=abs;
+    this.hp-=(amt-abs); this.flash=.14;
+    if(this.hp<=0){ this.hp=0; this.dead=true; }
+  }
+  update(dt){
+    const drag=Math.pow(.86,dt*60/60);
+    this.vx*=drag; this.vy*=drag;
+    const s=Math.hypot(this.vx,this.vy);
+    if(s>this.spd){ this.vx=this.vx/s*this.spd; this.vy=this.vy/s*this.spd; }
+    this.x=Math.max(20,Math.min(WW-20,this.x+this.vx*dt));
+    this.y=Math.max(20,Math.min(WH-20,this.y+this.vy*dt));
+    if(this._fcd>0) this._fcd-=dt;
+    if(this.flash>0) this.flash-=dt;
+    if(this.shield<this.maxShield) this.shield=Math.min(this.maxShield,this.shield+this.shieldRegen*dt);
+  }
+  canFire(){ return this._fcd<=0; }
+  fire(tx,ty,projs,audio){
+    if(!this.canFire()) return;
+    this._fcd=1/this.fr;
+    const dx=tx-this.x, dy=ty-this.y, d=Math.hypot(dx,dy);
+    if(d<1) return;
+    const spd=520, col=this.col==='#f80'?'#f64':'#ff0';
+    projs.push(new Projectile(this.x,this.y,dx/d*spd,dy/d*spd,this.dmg,this,col));
+    if(audio) audio.shoot();
+  }
+  drawBody(ctx,cam,cw,ch,col){
+    const s=cam.ws(this.x,this.y,cw,ch);
+    ctx.save(); ctx.translate(s.x,s.y); ctx.rotate(this.angle);
+    const fc=this.flash>0?'#fff':col;
+    ctx.shadowColor=fc; ctx.shadowBlur=this.flash>0?24:10;
+    ctx.strokeStyle=fc; ctx.lineWidth=1.6; ctx.fillStyle='rgba(0,0,10,.6)';
+    ctx.beginPath();
+    ctx.moveTo(this.sz,0); ctx.lineTo(-this.sz*.7,-this.sz*.75); ctx.lineTo(-this.sz*.35,0); ctx.lineTo(-this.sz*.7,this.sz*.75); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    if(this.shield>0){
+      ctx.strokeStyle=`rgba(0,210,255,${Math.min(1,this.shield/this.maxShield*.8+.1)})`;
+      ctx.lineWidth=1.8; ctx.shadowColor='#0cf'; ctx.shadowBlur=14;
+      ctx.beginPath(); ctx.arc(0,0,this.sz+7,0,Math.PI*2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// ─── PLAYER SHIP ───────────────────────────────────────────────────────────
+class Player extends Ship {
+  constructor(x,y){
+    super(x,y,100,300,20,'#0af');
+    this.lives=3; this.credits=200;
+    this.cargo={iron:0,crystal:0,quantum:0};
+    this.upgrades={weapons:0,speed:0,shields:0,health:0,cargo:0};
+    this.thrust=350;
+    this._invTimer=0; // invincibility after respawn
+  }
+  applyUpgrades(){
+    const u=this.upgrades;
+    this.maxHp=Math.round(100*upgMult(u.health)); this.hp=Math.min(this.hp,this.maxHp);
+    this.spd=300*upgMult(u.speed); this.thrust=350*upgMult(u.speed);
+    this.dmg=20*upgMult(u.weapons); this.fr=2*upgMult(u.weapons);
+    this.maxShield=u.shields>0?50*upgMult(u.shields):0;
+    this.shieldRegen=u.shields>0?6*upgMult(u.shields):0;
+  }
+  get cargoCap(){ return CARGO_CAPS[Math.min(this.upgrades.cargo,9)]; }
+  get cargoUsed(){ return this.cargo.iron+this.cargo.crystal+this.cargo.quantum; }
+  addOre(key,amt){ const sp=this.cargoCap-this.cargoUsed, ac=Math.min(amt,sp); this.cargo[key]=(this.cargo[key]||0)+ac; return ac; }
+  sellOre(){
+    let t=0;
+    for(const ore of ORE_TYPES){ t+=this.cargo[ore.key]*ore.price; this.cargo[ore.key]=0; }
+    return t;
+  }
+  update(dt,inp,projs,parts,audio){
+    if(this._invTimer>0) this._invTimer-=dt;
+    if(inp.down('KeyA')||inp.down('ArrowLeft')) this.angle-=this.rotSpd*dt;
+    if(inp.down('KeyD')||inp.down('ArrowRight')) this.angle+=this.rotSpd*dt;
+    let thrust=false;
+    if(inp.down('KeyW')||inp.down('ArrowUp')){
+      this.vx+=Math.cos(this.angle)*this.thrust*dt;
+      this.vy+=Math.sin(this.angle)*this.thrust*dt;
+      thrust=true;
+    }
+    if(inp.down('KeyS')||inp.down('ArrowDown')){
+      this.vx-=Math.cos(this.angle)*this.thrust*.55*dt;
+      this.vy-=Math.sin(this.angle)*this.thrust*.55*dt;
+    }
+    if(thrust){ exhaust(parts,this.x,this.y,this.angle); }
+    if(audio) audio.setEngine(thrust?1:0);
+    super.update(dt);
+  }
+  hit(amt){
+    if(this._invTimer>0) return;
+    super.hit(amt);
+  }
+  draw(ctx,cam,cw,ch){
+    this.drawBody(ctx,cam,cw,ch,'#0af');
+    const s=cam.ws(this.x,this.y,cw,ch);
+    const bw=32;
+    ctx.fillStyle='#300'; ctx.fillRect(s.x-bw/2,s.y-this.sz-16,bw,5);
+    ctx.fillStyle=`hsl(${(this.hp/this.maxHp)*120},100%,50%)`; ctx.fillRect(s.x-bw/2,s.y-this.sz-16,bw*(this.hp/this.maxHp),5);
+  }
+  respawn(hx,hy){ this.x=hx; this.y=hy; this.vx=0; this.vy=0; this.hp=this.maxHp; this.shield=0; this.cargo={iron:0,crystal:0,quantum:0}; this.dead=false; this._invTimer=2; }
+  serialize(){ return {x:this.x,y:this.y,hp:this.hp,shield:this.shield,credits:this.credits,lives:this.lives,cargo:{...this.cargo},upgrades:{...this.upgrades}}; }
+  static from(d){
+    const p=new Player(d.x,d.y);
+    p.hp=d.hp; p.shield=d.shield; p.credits=d.credits; p.lives=d.lives;
+    p.cargo={...d.cargo}; p.upgrades={...d.upgrades}; p.applyUpgrades(); return p;
+  }
+}
+
+// ─── ENEMY SHIP ────────────────────────────────────────────────────────────
+class Enemy extends Ship {
+  constructor(x,y,tier=1){
+    const hp=60*Math.pow(1.15,tier-1), spd=130+tier*8, dmg=10*Math.pow(1.10,tier-1);
+    super(x,y,hp,spd,dmg,'#f80');
+    this.tier=tier; this.state='PATROL'; this.wp=null; this._stTimer=0;
+    this._cqTimer=0; this._cqTarget=null; this.sz=11+Math.min(tier,6);
+    this.fr=1+tier*.08; this._fcd=Math.random()*2;
+    this.reward=15+tier*12;
+    this._defending=false; this._defendPlanet=null;
+  }
+  setState(s,cqTarget=null){ this.state=s; this._stTimer=0; this._cqTimer=0; if(cqTarget) this._cqTarget=cqTarget; }
+  update(dt,player,planets,projs,parts,audio){
+    this._stTimer+=dt;
+    if(this.state==='PATROL') this._patrol(dt);
+    else if(this.state==='ATTACK') this._attack(dt,player,projs,audio);
+    else if(this.state==='CONQUER') this._conquer(dt,planets,parts);
+    super.update(dt);
+  }
+  _moveTo(tx,ty,dt,f=1){
+    const dx=tx-this.x, dy=ty-this.y, d=Math.hypot(dx,dy);
+    if(d<1) return; this.angle=Math.atan2(dy,dx);
+    this.vx+=Math.cos(this.angle)*this.thrust*f*dt;
+    this.vy+=Math.sin(this.angle)*this.thrust*f*dt;
+  }
+  _patrol(dt){
+    if(!this.wp||Math.hypot(this.x-this.wp.x,this.y-this.wp.y)<40) this.wp={x:200+Math.random()*(WW-400),y:200+Math.random()*(WH-400)};
+    this._moveTo(this.wp.x,this.wp.y,dt,.35);
+  }
+  _attack(dt,player,projs,audio){
+    if(!player||player.dead){ this.setState('PATROL'); return; }
+    const dx=player.x-this.x, dy=player.y-this.y, d=Math.hypot(dx,dy);
+    if(d>180) this._moveTo(player.x,player.y,dt,.95);
+    else if(d<110){ this.vx-=Math.cos(this.angle)*this.thrust*.5*dt; this.vy-=Math.sin(this.angle)*this.thrust*.5*dt; }
+    this.angle=Math.atan2(dy,dx);
+    if(d<480&&this.canFire()) this.fire(player.x,player.y,projs,audio);
+  }
+  _conquer(dt,planets,parts){
+    if(!this._cqTarget){ this.setState('PATROL'); return; }
+    const p=this._cqTarget;
+    const d=Math.hypot(this.x-p.x,this.y-p.y);
+    if(d>65) this._moveTo(p.x,p.y,dt,.9);
+    else{
+      this._cqTimer+=dt;
+      if(Math.random()<.3) mineDust(parts,this.x,this.y);
+      if(this._cqTimer>=12){
+        p.owner='enemy'; p.defCount=0; this.setState('PATROL');
+      }
+    }
+  }
+  draw(ctx,cam,cw,ch){
+    this.drawBody(ctx,cam,cw,ch,'#f80');
+    if(this.state==='CONQUER'&&this._cqTimer>0){
+      const s=cam.ws(this.x,this.y,cw,ch), bw=28;
+      ctx.fillStyle='#440'; ctx.fillRect(s.x-bw/2,s.y-this.sz-16,bw,4);
+      ctx.fillStyle='#ff0'; ctx.fillRect(s.x-bw/2,s.y-this.sz-16,bw*(this._cqTimer/12),4);
+    }
+  }
+}
+
+// ─── PLANET ────────────────────────────────────────────────────────────────
+class Planet {
+  constructor(x,y,name,r,type,owner){
+    Object.assign(this,{x,y,name,r,type,owner,interactR:r+70});
+    this.deposits=type!=='home'?this._genDeposits():null;
+    this.mined=false; this.mineTimer=0; this.incomeRate=60+r*1.5;
+    this._incAcc=0; this.defCount=0; this._seed=Math.random(); this._conquering=false;
+    this._asteroids=type!=='home'?Array.from({length:6+Math.floor(Math.random()*5)},()=>({
+      angle:Math.random()*Math.PI*2, dist:r+30+Math.random()*55, sz:3+Math.random()*7, col:['#554','#443','#665'][Math.floor(Math.random()*3)]
+    })):[];
+  }
+  _genDeposits(){
+    const d={}, tot=18+Math.floor(Math.random()*28); let rem=tot;
+    for(let i=0;i<ORE_TYPES.length-1;i++){ const o=ORE_TYPES[i], a=Math.floor(rem*o.freq*(0.75+Math.random()*.5)); d[o.key]=a; rem-=a; }
+    d.quantum=Math.max(0,rem); return d;
+  }
+  update(dt){
+    if(this.mined&&this.type!=='home'){ this.mineTimer-=dt; if(this.mineTimer<=0){ this.mined=false; this.deposits=this._genDeposits(); } }
+    if(this.owner==='player'&&this.type!=='home') this._incAcc+=dt;
+  }
+  pendingIncome(){ return Math.floor(this._incAcc/180)*this.incomeRate; }
+  collectIncome(){ const c=Math.floor(this._incAcc/180); this._incAcc-=c*180; return c*this.incomeRate; }
+  get color(){ if(this.type==='home') return '#4af'; const h=Math.floor(this._seed*320); return `hsl(${h},55%,42%)`; }
+  get ownerColor(){ if(this.type==='home') return '#4af'; if(this.owner==='player') return '#4f4'; if(this.owner==='enemy') return '#f44'; return '#666'; }
+  draw(ctx,cam,cw,ch){
+    const s=cam.ws(this.x,this.y,cw,ch);
+    if(s.x<-this.r*3||s.x>cw+this.r*3||s.y<-this.r*3||s.y>ch+this.r*3) return;
+    // Asteroids
+    if(!this.mined) this._asteroids.forEach(a=>{
+      const ax=s.x+Math.cos(a.angle)*a.dist, ay=s.y+Math.sin(a.angle)*a.dist;
+      ctx.save(); ctx.fillStyle=a.col; ctx.beginPath(); ctx.arc(ax,ay,a.sz,0,Math.PI*2); ctx.fill(); ctx.restore();
+    });
+    ctx.save();
+    // Atmosphere
+    const grad=ctx.createRadialGradient(s.x,s.y,this.r*.4,s.x,s.y,this.r*1.4);
+    grad.addColorStop(0,this.color); grad.addColorStop(1,'transparent');
+    ctx.globalAlpha=.25; ctx.beginPath(); ctx.arc(s.x,s.y,this.r*1.4,0,Math.PI*2); ctx.fillStyle=grad; ctx.fill(); ctx.globalAlpha=1;
+    // Body
+    ctx.shadowColor=this.color; ctx.shadowBlur=18;
+    ctx.beginPath(); ctx.arc(s.x,s.y,this.r,0,Math.PI*2);
+    ctx.fillStyle=this.color; ctx.fill();
+    // Owner ring
+    ctx.strokeStyle=this.ownerColor; ctx.lineWidth=2.5; ctx.shadowColor=this.ownerColor; ctx.shadowBlur=12;
+    ctx.beginPath(); ctx.arc(s.x,s.y,this.r+12,0,Math.PI*2); ctx.stroke();
+    // Conquer progress bar
+    if(this._conquering){
+      ctx.strokeStyle='#ff0'; ctx.lineWidth=3; ctx.setLineDash([6,4]);
+      ctx.beginPath(); ctx.arc(s.x,s.y,this.r+20,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.restore();
+    // Labels
+    ctx.save();
+    ctx.fillStyle='#fff'; ctx.font='bold 12px Courier New'; ctx.textAlign='center'; ctx.shadowColor='#000'; ctx.shadowBlur=5;
+    ctx.fillText(this.name,s.x,s.y+this.r+24);
+    const lbl=this.type==='home'?'[HOME BASE]':this.owner==='enemy'?'[ENEMY]':this.owner==='player'?'[OWNED]':this.mined?`[DEPLETED ${Math.ceil(this.mineTimer)}s]`:'[MINEABLE]';
+    ctx.fillStyle=this.ownerColor; ctx.font='10px Courier New'; ctx.fillText(lbl,s.x,s.y+this.r+37); ctx.restore();
+    // Pending income
+    if(this.owner==='player'&&this.type!=='home'&&this.pendingIncome()>0){
+      ctx.save(); ctx.fillStyle='#ff0'; ctx.font='11px Courier New'; ctx.textAlign='center';
+      ctx.fillText(`+${this.pendingIncome()} cr ready`,s.x,s.y-this.r-14); ctx.restore();
+    }
+    // Interact hint radius (faint ring when nearby - handled in game)
+  }
+  serialize(){ return {owner:this.owner,mined:this.mined,mineTimer:this.mineTimer,_incAcc:this._incAcc,deposits:this.deposits,defCount:this.defCount}; }
+  restore(d){ this.owner=d.owner; this.mined=d.mined; this.mineTimer=d.mineTimer; this._incAcc=d._incAcc; this.deposits=d.deposits; this.defCount=d.defCount; }
+}
+
+// ─── GAME ──────────────────────────────────────────────────────────────────
+class Game {
+  constructor(){
+    this.cv=document.getElementById('c');
+    this.cx=this.cv.getContext('2d');
+    this.audio=new Audio3();
+    this.inp=new Input(this.cv);
+    this.cam=new Camera();
+    this.state='MENU';
+    this.player=null; this.enemies=[]; this.projs=[]; this.parts=[]; this.picks=[];
+    this.planets=[]; this.stars1=[]; this.stars2=[];
+    this._waveT=0; this._waveN=0; this._cqT=0; this._gt=0;
+    this._mPlanet=null; this._mTimer=0; this._mTick=0;
+    this._activePlanet=null; this._nearPlanet=null;
+    this._notifT=0; this._lastT=null; this._escDown=false; this._eDown=false;
+    this._setupUI(); this._genStars(); this._resize();
+    window.addEventListener('resize',()=>this._resize());
+    requestAnimationFrame(t=>this._loop(t));
+  }
+  _rnd(lo,hi){ return lo+Math.random()*(hi-lo); }
+  _waveNext(){ return this._rnd(300,600); }
+  _cqNext(){ return this._rnd(180,420); }
+  _genStars(){
+    this.stars1=Array.from({length:280},()=>({x:Math.random()*5000,y:Math.random()*4000,s:.8+Math.random()*.8}));
+    this.stars2=Array.from({length:140},()=>({x:Math.random()*4000,y:Math.random()*3000,s:1.2+Math.random()*1.2}));
+  }
+  _resize(){ this.cv.width=window.innerWidth; this.cv.height=window.innerHeight; }
+
+  _makePlanets(){
+    const cx=WW/2, cy=WH/2;
+    return [
+      new Planet(cx,cy,'TERRA PRIME',48,'home','player'),
+      new Planet(cx-1300,cy-700,'MINERVA',34,'uninhabited','neutral'),
+      new Planet(cx+1100,cy+850,'ASHARA',30,'uninhabited','neutral'),
+      new Planet(cx-800,cy+1200,'KORRATH',28,'uninhabited','neutral'),
+      new Planet(cx+1900,cy-350,'DRAKKOR',42,'enemy','enemy'),
+      new Planet(cx-1900,cy+250,'VEXON',38,'enemy','enemy'),
+      new Planet(cx+350,cy-1900,'MALCOR',44,'enemy','enemy'),
+      new Planet(cx-350,cy+2000,'ZETHARA',36,'enemy','enemy'),
+    ];
+  }
+
+  _newGame(){
+    this.planets=this._makePlanets();
+    const h=this.planets[0];
+    this.player=new Player(h.x,h.y);
+    this.enemies=[]; this.projs=[]; this.parts=[]; this.picks=[];
+    this._waveT=this._waveNext(); this._waveN=0; this._cqT=this._cqNext(); this._gt=0;
+    this.cam.x=h.x; this.cam.y=h.y;
+    this.audio.resume(); this.audio.startEngine();
+    this._setState('PLAYING');
+  }
+  _loadGame(){
+    const sv=Save.read(); if(!sv) return;
+    this.planets=this._makePlanets();
+    sv.planets.forEach((d,i)=>this.planets[i].restore(d));
+    this.player=Player.from(sv.player);
+    this.enemies=[]; this.projs=[]; this.parts=[]; this.picks=[];
+    this._waveT=sv.waveT??this._waveNext(); this._waveN=sv.waveN??0;
+    this._cqT=sv.cqT??this._cqNext(); this._gt=sv.gt??0;
+    this.cam.x=this.player.x; this.cam.y=this.player.y;
+    this.audio.resume(); this.audio.startEngine();
+    this._setState('PLAYING');
+  }
+  _saveGame(){
+    Save.write({
+      player:this.player.serialize(),
+      planets:this.planets.map(p=>p.serialize()),
+      waveT:this._waveT, waveN:this._waveN, cqT:this._cqT, gt:this._gt
+    });
+    this._notify('Game saved!'); this.audio.credits();
+  }
+
+  _setState(s){
+    this.state=s;
+    const ov=document.getElementById('overlay');
+    const ids=['mainMenu','pauseMenu','planetMenu','upgradeShop','gameOverScreen','victoryScreen'];
+    ids.forEach(id=>document.getElementById(id).style.display='none');
+    document.getElementById('miningOverlay').style.display='none';
+    if(s==='MENU'){ ov.classList.remove('hidden'); document.getElementById('mainMenu').style.display='block'; document.getElementById('btnCont').disabled=!Save.exists(); }
+    else if(s==='PLAYING'){ ov.classList.add('hidden'); }
+    else if(s==='PAUSED'){ ov.classList.remove('hidden'); document.getElementById('pauseMenu').style.display='block'; }
+    else if(s==='PLANET_MENU'){ ov.classList.remove('hidden'); document.getElementById('planetMenu').style.display='block'; this._buildPlanetMenu(this._activePlanet); }
+    else if(s==='UPGRADE_SHOP'){ ov.classList.remove('hidden'); document.getElementById('upgradeShop').style.display='block'; this._buildShop(); }
+    else if(s==='MINING'){ ov.classList.add('hidden'); document.getElementById('miningOverlay').style.display='block'; }
+    else if(s==='GAME_OVER'){ this.audio.stopEngine(); ov.classList.remove('hidden'); document.getElementById('gameOverScreen').style.display='block';
+      const own=this.planets.filter(p=>p.owner==='player').length;
+      document.getElementById('goStats').textContent=`Credits: ${this.player.credits} | Waves survived: ${this._waveN} | Planets owned: ${own}`; }
+    else if(s==='VICTORY'){ this.audio.stopEngine(); ov.classList.remove('hidden'); document.getElementById('victoryScreen').style.display='block';
+      document.getElementById('vStats').textContent=`Credits: ${this.player.credits} | All 8 planets under your command!`; }
+  }
+
+  _buildPlanetMenu(p){
+    document.getElementById('pTitle').textContent=p.name;
+    const ownerStr=p.type==='home'?'Your Home Base':p.owner==='player'?`Owned — ${p.incomeRate} cr/3min`:p.owner==='enemy'?'Enemy Controlled':'Uninhabited';
+    document.getElementById('pOwner').textContent=ownerStr;
+    const cont=document.getElementById('pBtns'); cont.innerHTML='';
+    const add=(label,cls,disabled,cb)=>{
+      const b=document.createElement('button'); b.className='btn '+cls; b.textContent=label; b.disabled=disabled;
+      b.addEventListener('click',()=>{ this.audio.ui(); cb(); }); cont.appendChild(b);
+    };
+    if(p.type==='home'){
+      const sv=Object.entries(this.player.cargo).reduce((s,[k,v])=>s+(ORE_TYPES.find(o=>o.key===k)?.price||0)*v,0);
+      add(this.player.cargoUsed>0?`SELL ALL ORE (+${sv} cr)`:'SELL ORE (cargo empty)','btn-g',this.player.cargoUsed===0,()=>{
+        const e=this.player.sellOre(); this.player.credits+=e; this.audio.credits();
+        this._notify(`Sold ore for ${e} credits!`); this._buildPlanetMenu(p);
+      });
+      add('UPGRADE SHOP','',false,()=>this._setState('UPGRADE_SHOP'));
+      add('SAVE & QUIT','btn-y',false,()=>{ this._saveGame(); setTimeout(()=>{ this.audio.stopEngine(); this._setState('MENU'); },600); });
+    } else if(p.owner==='enemy'){
+      add('CONQUER PLANET','btn-r',false,()=>{ this._startConquer(p); this._setState('PLAYING'); });
+    } else {
+      if(p.owner==='player'){
+        const inc=p.pendingIncome();
+        add(inc>0?`COLLECT INCOME (+${inc} cr)`:'COLLECT INCOME (none yet)','btn-g',inc===0,()=>{
+          const e=p.collectIncome(); this.player.credits+=e; this.audio.credits(); this._notify(`Collected ${e} cr from ${p.name}!`); this._buildPlanetMenu(p);
+        });
+      }
+      if(!p.mined){
+        const full=this.player.cargoUsed>=this.player.cargoCap;
+        add(full?'MINE ORE (cargo full)':'MINE ORE','',full,()=>this._startMining(p));
+      } else {
+        add(`DEPLETED — ${Math.ceil(p.mineTimer)}s`,'',true,()=>{});
+      }
+    }
+  }
+
+  _buildShop(){
+    document.getElementById('shopCr').textContent=this.player.credits;
+    const grid=document.getElementById('ugrid'); grid.innerHTML='';
+    [{key:'weapons',name:'WEAPONS',desc:'Damage & fire rate'},{key:'speed',name:'ENGINES',desc:'Thrust & max speed'},{key:'shields',name:'SHIELDS',desc:'Shield capacity & regen'},{key:'health',name:'HULL',desc:'Max hit points'},{key:'cargo',name:'CARGO BAY',desc:'Ore storage capacity'}].forEach(cat=>{
+      const cur=this.player.upgrades[cat.key], max=cur>=10, cost=max?null:UPGRADE_COSTS[cur];
+      const div=document.createElement('div'); div.className='uitem';
+      div.innerHTML=`<h4>${cat.name}</h4><div class="udesc">${cat.desc}</div><div class="ucost">${max?'MAXED OUT':cost+'  cr'} &nbsp; Tier ${cur}/10</div>`;
+      const btn=document.createElement('button'); btn.className='ubtn';
+      btn.disabled=max||this.player.credits<cost;
+      btn.textContent=max?'MAX':cur===0?`INSTALL (${cost} cr)`:`UPGRADE (${cost} cr)`;
+      btn.addEventListener('click',()=>{
+        this.player.credits-=cost; this.player.upgrades[cat.key]++;
+        this.player.applyUpgrades();
+        if(cat.key==='health') this.player.hp=this.player.maxHp;
+        if(cat.key==='shields') this.player.shield=this.player.maxShield;
+        this.audio.credits(); this._buildShop();
+      });
+      div.appendChild(btn); grid.appendChild(div);
+    });
+  }
+
+  _startMining(p){
+    this._mPlanet=p; this._mTimer=0; this._mTick=0;
+    document.getElementById('miningBar').style.width='0%';
+    document.getElementById('miningStatus').textContent='Extracting ore...';
+    document.getElementById('stopMine').onclick=()=>{ this._mPlanet=null; this._setState('PLAYING'); };
+    this._setState('MINING');
+  }
+
+  _startConquer(p){
+    const n=2+Math.floor(Math.random()*2), tier=Math.max(1,Math.ceil(this._waveN*.5));
+    for(let i=0;i<n;i++){
+      const a=(i/n)*Math.PI*2, ex=p.x+Math.cos(a)*(p.r+60), ey=p.y+Math.sin(a)*(p.r+60);
+      const e=new Enemy(ex,ey,tier);
+      e.setState('ATTACK'); e._defending=true; e._defendPlanet=p;
+      this.enemies.push(e);
+    }
+    p._conquering=true; this._notify(`DEFENDERS INCOMING at ${p.name}!`); this.audio.warning();
+  }
+
+  _spawnWave(){
+    this._waveN++;
+    const n=Math.min(1+Math.floor(this._waveN*.5),7), tier=this._waveN;
+    const a=Math.random()*Math.PI*2, dist=Math.max(this.cv.width,this.cv.height)*.55;
+    const bx=this.player.x+Math.cos(a)*dist, by=this.player.y+Math.sin(a)*dist;
+    for(let i=0;i<n;i++){
+      const e=new Enemy(Math.max(100,Math.min(WW-100,bx+(Math.random()-.5)*250)),Math.max(100,Math.min(WH-100,by+(Math.random()-.5)*250)),tier);
+      e.setState('ATTACK'); this.enemies.push(e);
+    }
+    this._notify(`⚠ ENEMY RAID! Wave ${this._waveN} — ${n} ships incoming!`); this.audio.warning();
+  }
+
+  _spawnEnemyConquer(){
+    const targets=this.planets.filter(p=>p.type!=='home'&&p.owner!=='enemy');
+    if(!targets.length) return;
+    const p=targets[Math.floor(Math.random()*targets.length)];
+    const tier=Math.max(1,Math.ceil(this._waveN*.3));
+    const e=new Enemy(p.x+200+Math.random()*100,p.y+200+Math.random()*100,tier);
+    e.setState('CONQUER',p); this.enemies.push(e);
+  }
+
+  _notify(msg){
+    const el=document.getElementById('notif');
+    el.textContent=msg; el.classList.remove('hidden');
+    clearTimeout(this._notifTO);
+    this._notifTO=setTimeout(()=>el.classList.add('hidden'),3200);
+  }
+
+  _checkConquers(){
+    for(const p of this.planets){
+      if(p._conquering){
+        const alive=this.enemies.some(e=>e._defendPlanet===p&&!e.dead);
+        if(!alive){ p.owner='player'; p._conquering=false; this._notify(`${p.name} conquered! +${p.incomeRate} cr/3min`); this.audio.credits(); }
+      }
+    }
+    // Victory check
+    if(this.planets.every(p=>p.owner==='player'||p.type==='home')) this._setState('VICTORY');
+  }
+
+  _setupUI(){
+    document.getElementById('btnNew').addEventListener('click',()=>{ this.audio.ui(); this.audio.resume(); Save.del(); this._newGame(); });
+    document.getElementById('btnCont').addEventListener('click',()=>{ if(!Save.exists())return; this.audio.ui(); this.audio.resume(); this._loadGame(); });
+    document.getElementById('btnResume').addEventListener('click',()=>{ this.audio.ui(); this._setState('PLAYING'); });
+    document.getElementById('btnSave').addEventListener('click',()=>{ this.audio.ui(); this._saveGame(); this._setState('PLAYING'); });
+    document.getElementById('btnQuit').addEventListener('click',()=>{ this.audio.ui(); this.audio.stopEngine(); this._setState('MENU'); });
+    document.getElementById('btnLeave').addEventListener('click',()=>{ this.audio.ui(); this._setState('PLAYING'); });
+    document.getElementById('btnCloseShop').addEventListener('click',()=>{ this.audio.ui(); this._setState('PLANET_MENU'); });
+    document.getElementById('btnRestart').addEventListener('click',()=>{ this.audio.ui(); Save.del(); this._newGame(); });
+    document.getElementById('btnGoMenu').addEventListener('click',()=>{ this.audio.ui(); this.audio.stopEngine(); this._setState('MENU'); });
+    document.getElementById('btnVRestart').addEventListener('click',()=>{ this.audio.ui(); Save.del(); this._newGame(); });
+    document.getElementById('btnVMenu').addEventListener('click',()=>{ this.audio.ui(); this.audio.stopEngine(); this._setState('MENU'); });
+    // Global ESC
+    window.addEventListener('keydown',e=>{
+      if(e.code!=='Escape') return;
+      if(this.state==='PLAYING') this._setState('PAUSED');
+      else if(this.state==='PAUSED') this._setState('PLAYING');
+      else if(this.state==='PLANET_MENU'||this.state==='UPGRADE_SHOP'||this.state==='MINING'){ this._mPlanet=null; this._setState('PLAYING'); }
+    });
+  }
+
+  _loop(ts){
+    if(!this._lastT) this._lastT=ts;
+    const dt=Math.min((ts-this._lastT)/1000,.05); this._lastT=ts;
+    if(this.state==='PLAYING'||this.state==='MINING') this._update(dt);
+    this._render();
+    requestAnimationFrame(t=>this._loop(t));
+  }
+
+  _update(dt){
+    this._gt+=dt;
+
+    // Mining state
+    if(this.state==='MINING'){
+      if(this._mPlanet){
+        this._mTimer+=dt; this._mTick+=dt;
+        const prog=Math.min(1,this._mTimer/8);
+        document.getElementById('miningBar').style.width=(prog*100)+'%';
+        if(this._mTick>=.5){ this._mTick=0; this.audio.mineTick(); mineDust(this.parts,this._mPlanet.x,this._mPlanet.y); }
+        if(prog>=1){
+          const p=this._mPlanet, d=p.deposits, lines=[];
+          for(const ore of ORE_TYPES){ const av=d?.[ore.key]||0; if(av>0){ const a=this.player.addOre(ore.key,av); if(a>0) lines.push(`${ore.name}: +${a}`); } }
+          p.mined=true; p.mineTimer=120; this.audio.credits();
+          document.getElementById('miningStatus').textContent=lines.length?lines.join(', '):'Cargo full!';
+          this._notify(lines.length?`Mined: ${lines.join(', ')}`:'Cargo full!');
+          const mp=this._mPlanet; this._mPlanet=null;
+          setTimeout(()=>{ if(this.state==='MINING') this._setState('PLAYING'); },1600);
+        }
+      }
+      // Update camera + particles even while mining
+      this.cam.follow(this.player.x,this.player.y);
+      const np=[]; for(const p of this.parts){ p.update(dt); if(p.life>0) np.push(p); } this.parts=np;
+      return;
+    }
+
+    // E key debounce
+    if(this.inp.down('KeyE')&&!this._eDown){
+      this._eDown=true;
+      const near=this.planets.find(p=>Math.hypot(this.player.x-p.x,this.player.y-p.y)<p.interactR);
+      if(near){ this._activePlanet=near; this._setState('PLANET_MENU'); return; }
+    } else if(!this.inp.down('KeyE')) this._eDown=false;
+
+    // Timers
+    this._waveT-=dt; if(this._waveT<=0){ this._spawnWave(); this._waveT=this._waveNext(); }
+    this._cqT-=dt; if(this._cqT<=0){ this._spawnEnemyConquer(); this._cqT=this._cqNext(); }
+
+    // Planets
+    this.planets.forEach(p=>p.update(dt));
+
+    // Player
+    const clicks=this.inp.popClicks();
+    this.player.update(dt,this.inp,this.projs,this.parts,this.audio);
+    for(const c of clicks){ const w=this.cam.sw(c.x,c.y,this.cv.width,this.cv.height); this.player.fire(w.x,w.y,this.projs,this.audio); }
+
+    // Enemies
+    for(const e of this.enemies) e.update(dt,this.player,this.planets,this.projs,this.parts,this.audio);
+
+    // Projectiles
+    for(const p of this.projs) p.update(dt);
+
+    // Collision: player projectiles → enemies
+    for(const proj of this.projs){
+      if(proj.dead||proj.owner!==this.player) continue;
+      for(const e of this.enemies){
+        if(e.dead) continue;
+        if(Math.hypot(proj.x-e.x,proj.y-e.y)<e.sz+8){ e.hit(proj.dmg); proj.dead=true; boom(this.parts,proj.x,proj.y,8,80); break; }
+      }
+    }
+    // Collision: enemy projectiles → player
+    for(const proj of this.projs){
+      if(proj.dead||proj.owner===this.player) continue;
+      if(Math.hypot(proj.x-this.player.x,proj.y-this.player.y)<this.player.sz+8){
+        this.player.hit(proj.dmg); proj.dead=true; boom(this.parts,proj.x,proj.y,8,80,['#f64','#f80']); this.audio.hit();
+      }
+    }
+
+    // Enemy deaths
+    for(const e of this.enemies){
+      if(e.dead){ boom(this.parts,e.x,e.y,18,160); this.audio.explode(); this.player.credits+=e.reward; this._notify(`Enemy down! +${e.reward} cr`); }
+    }
+
+    // Conquered planet check
+    this._checkConquers();
+
+    // Player death
+    if(this.player.dead){
+      boom(this.parts,this.player.x,this.player.y,28,200,['#f44','#f80','#ff0']);
+      this.audio.explode(); this.player.lives--;
+      if(this.player.lives<=0){ setTimeout(()=>this._setState('GAME_OVER'),900); return; }
+      const h=this.planets[0]; this.player.respawn(h.x+90,h.y);
+      this._notify(`Ship destroyed! ${this.player.lives} ${this.player.lives===1?'life':'lives'} remaining. Cargo lost.`); this.audio.warning();
+    }
+
+    // Ore pickups
+    for(const o of this.picks){
+      if(o.dead) continue;
+      o.update(dt);
+      if(Math.hypot(this.player.x-o.x,this.player.y-o.y)<32){ const a=this.player.addOre(o.key,o.amt); if(a>0){ o.dead=true; this._notify(`+${a} ${o.key}`); } }
+    }
+
+    // Nearby planet hint
+    this._nearPlanet=this.planets.find(p=>Math.hypot(this.player.x-p.x,this.player.y-p.y)<p.interactR)||null;
+
+    // Cleanup
+    this.projs=this.projs.filter(p=>!p.dead);
+    this.enemies=this.enemies.filter(e=>!e.dead);
+    this.picks=this.picks.filter(o=>!o.dead);
+    const np=[]; for(const p of this.parts){ p.update(dt); if(p.life>0) np.push(p); } this.parts=np;
+
+    this.cam.follow(this.player.x,this.player.y);
+  }
+
+  _render(){
+    const cx=this.cx, cv=this.cv, cam=this.cam, cw=cv.width, ch=cv.height;
+    cx.fillStyle='#000008'; cx.fillRect(0,0,cw,ch);
+    if(!this.player) return;
+
+    // Stars parallax
+    cx.fillStyle='rgba(180,180,240,.45)';
+    for(const s of this.stars1){
+      const sx=((s.x-cam.x*.12+20000)%cw+cw)%cw, sy=((s.y-cam.y*.12+20000)%ch+ch)%ch;
+      cx.fillRect(sx,sy,s.s,s.s);
+    }
+    cx.fillStyle='rgba(220,220,255,.65)';
+    for(const s of this.stars2){
+      const sx=((s.x-cam.x*.35+20000)%cw+cw)%cw, sy=((s.y-cam.y*.35+20000)%ch+ch)%ch;
+      cx.fillRect(sx,sy,s.s,s.s);
+    }
+
+    // World
+    this.planets.forEach(p=>p.draw(cx,cam,cw,ch));
+    this.picks.forEach(o=>o.draw(cx,cam,cw,ch));
+    this.projs.forEach(p=>p.draw(cx,cam,cw,ch));
+    this.parts.forEach(p=>p.draw(cx,cam,cw,ch));
+    this.enemies.forEach(e=>e.draw(cx,cam,cw,ch));
+    if(!this.player.dead) this.player.draw(cx,cam,cw,ch);
+
+    // Nearby planet hint
+    if(this._nearPlanet&&(this.state==='PLAYING'||this.state==='MINING')){
+      // Interaction ring
+      const s=cam.ws(this._nearPlanet.x,this._nearPlanet.y,cw,ch);
+      cx.save(); cx.strokeStyle='rgba(0,200,255,.3)'; cx.lineWidth=1.5; cx.setLineDash([6,6]);
+      cx.beginPath(); cx.arc(s.x,s.y,this._nearPlanet.interactR-10,0,Math.PI*2); cx.stroke(); cx.setLineDash([]);
+      cx.restore();
+      cx.save(); cx.fillStyle='rgba(0,200,255,.85)'; cx.font='bold 13px Courier New'; cx.textAlign='center';
+      cx.shadowColor='#000'; cx.shadowBlur=6;
+      cx.fillText(`[E] Interact with ${this._nearPlanet.name}`,cw/2,ch-44); cx.restore();
+    }
+
+    this._drawHUD(cx,cw,ch);
+    this._drawMinimap(cx,cw,ch);
+
+    // Wave timer warning
+    if(this.state==='PLAYING'&&this._waveT<=60){
+      cx.save(); cx.fillStyle=this._waveT<=20?'#f44':'#f80'; cx.font='13px Courier New'; cx.textAlign='right';
+      cx.fillText(`NEXT RAID: ${Math.ceil(this._waveT)}s`,cw-165,22); cx.restore();
+    }
+    // Invincibility flash
+    if(this.player._invTimer>0&&Math.floor(this.player._invTimer*8)%2===0){
+      cx.save(); cx.fillStyle='rgba(0,200,255,.08)'; cx.fillRect(0,0,cw,ch); cx.restore();
+    }
+  }
+
+  _drawHUD(cx,cw,ch){
+    const p=this.player;
+    // HP bar
+    cx.fillStyle='#300'; cx.fillRect(14,14,164,13);
+    cx.fillStyle=`hsl(${p.hp/p.maxHp*120},100%,50%)`; cx.fillRect(14,14,164*p.hp/p.maxHp,13);
+    cx.strokeStyle='#0af4'; cx.lineWidth=1; cx.strokeRect(14,14,164,13);
+    cx.fillStyle='#ccc'; cx.font='10px Courier New'; cx.textAlign='left'; cx.fillText(`HULL ${Math.ceil(p.hp)}/${p.maxHp}`,18,24);
+    // Shield bar
+    if(p.maxShield>0){
+      cx.fillStyle='#003'; cx.fillRect(14,30,164,11);
+      cx.fillStyle='#0cf'; cx.fillRect(14,30,164*p.shield/p.maxShield,11);
+      cx.strokeStyle='#0af4'; cx.strokeRect(14,30,164,11);
+      cx.fillStyle='#8cc'; cx.fillText(`SHD ${Math.ceil(p.shield)}/${Math.ceil(p.maxShield)}`,18,39);
+    }
+    // Credits
+    cx.textAlign='right'; cx.fillStyle='#ff0'; cx.font='bold 15px Courier New';
+    cx.fillText(`${p.credits.toLocaleString()} CR`,cw-14,23);
+    // Lives (ship icons)
+    for(let i=0;i<3;i++){
+      const lx=cw-14-i*22, ly=38;
+      cx.fillStyle=i<p.lives?'#0af':'#223';
+      cx.save(); cx.translate(lx,ly); cx.rotate(-Math.PI/2);
+      cx.beginPath(); cx.moveTo(8,0); cx.lineTo(-5,-5); cx.lineTo(-3,0); cx.lineTo(-5,5); cx.closePath();
+      cx.fill(); cx.restore();
+    }
+    // Cargo
+    cx.textAlign='left'; cx.font='12px Courier New'; cx.fillStyle='#889';
+    let cargoLine=`CARGO ${p.cargoUsed}/${p.cargoCap}  `;
+    let ox=14;
+    cx.fillText(cargoLine,ox,ch-14); ox+=cx.measureText(cargoLine).width;
+    for(const ore of ORE_TYPES){ const c=p.cargo[ore.key]||0; if(c>0){ cx.fillStyle=ore.color; const t=`${ore.name.split(' ')[0]}:${c}  `; cx.fillText(t,ox,ch-14); ox+=cx.measureText(t).width; } }
+    // Wave count
+    if(this._waveN>0){ cx.textAlign='right'; cx.fillStyle='#f80'; cx.fillText(`WAVE ${this._waveN}`,cw-14,ch-14); }
+  }
+
+  _drawMinimap(cx,cw,ch){
+    const mw=148,mh=148, mx=cw-mw-8, my=ch-mh-8;
+    cx.save();
+    cx.fillStyle='rgba(0,0,20,.78)'; cx.fillRect(mx,my,mw,mh);
+    cx.strokeStyle='#0af'; cx.lineWidth=1; cx.strokeRect(mx,my,mw,mh);
+    const sx=mw/WW, sy=mh/WH;
+    // Planets
+    for(const p of this.planets){
+      const px=mx+p.x*sx, py=my+p.y*sy;
+      cx.fillStyle=p.ownerColor; cx.beginPath(); cx.arc(px,py,2.5+p.r*.02,0,Math.PI*2); cx.fill();
+    }
+    // Enemies
+    cx.fillStyle='#f44';
+    for(const e of this.enemies){ cx.fillRect(mx+e.x*sx-1.5,my+e.y*sy-1.5,3,3); }
+    // Player
+    cx.fillStyle='#fff'; cx.beginPath(); cx.arc(mx+this.player.x*sx,my+this.player.y*sy,3,0,Math.PI*2); cx.fill();
+    // Viewport rect
+    cx.strokeStyle='rgba(255,255,255,.22)'; cx.lineWidth=1;
+    cx.strokeRect(mx+(this.player.x-cw/2)*sx,my+(this.player.y-ch/2)*sy,cw*sx,ch*sy);
+    cx.fillStyle='#446'; cx.font='9px Courier New'; cx.textAlign='center'; cx.fillText('SECTOR MAP',mx+mw/2,my+9);
+    cx.restore();
+  }
+}
+
+// ─── START ──────────────────────────────────────────────────────────────────
+const game = new Game();
+</script>
+</body>
+</html>
